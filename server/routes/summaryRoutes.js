@@ -1,0 +1,1 @@
+import express from "express";import protect from "../middleware/authMiddleware.js";import {getUserSummary} from "../controllers/summaryController.js";const router=express.Router();router.get("/me",protect,getUserSummary);export default router;

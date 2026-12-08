@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import usePageTitle from "../utils/usePageTitle";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -8,8 +9,17 @@ export default function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const { login } = useAuth();
+  const { user, login } = useAuth();
   const nav = useNavigate();
+
+  usePageTitle(
+    "Sign In",
+    "Sign in to your PocketSplit account to track shared expenses and simplify group settlements."
+  );
+
+  if (user) {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   const submit = async (e) => {
     e.preventDefault();
@@ -18,7 +28,9 @@ export default function Login() {
     try {
       setLoading(true);
       await login({ email: email.trim(), password });
-      nav("/dashboard");
+      nav("/dashboard", {
+        state: { successMsg: "Signed in successfully. Welcome back!" }
+      });
     } catch (e) {
       setError(e.response?.data?.message || "Invalid credentials. Please try again.");
     } finally {
@@ -43,7 +55,7 @@ export default function Login() {
             <input
               id="login-email"
               type="email"
-              placeholder="you@college.edu"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -56,7 +68,7 @@ export default function Login() {
             <input
               id="login-password"
               type="password"
-              placeholder="••••••••"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -70,7 +82,7 @@ export default function Login() {
 
         <div className="auth-card-footer">
           <p className="text-muted text-sm">
-            Don't have an account?{" "}
+            Don&apos;t have an account?{" "}
             <Link className="link-action" to="/register">
               Create an account
             </Link>

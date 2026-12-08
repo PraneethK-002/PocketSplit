@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import api from "../services/api";
+import usePageTitle from "../utils/usePageTitle";
 
 const categoryList = [
   { id: "food", label: "🍔 Food & Drinks" },
@@ -27,11 +28,20 @@ export default function AddExpense() {
   const [category, setCategory] = useState("food");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [loadingGroup, setLoadingGroup] = useState(true);
+
+  usePageTitle(
+    group ? `Add Expense — ${group.name}` : "Add Expense",
+    "Record a shared group expense and split costs equally, by percentage, or by exact amounts."
+  );
 
   useEffect(() => {
+    let active = true;
+    setLoadingGroup(true);
     api
       .get(`/groups/${id}`)
       .then((r) => {
+        if (!active) return;
         const grp = r.data.group;
         setGroup(grp);
         if (grp.members?.length > 0) {
@@ -40,23 +50,41 @@ export default function AddExpense() {
           setParticipants(grp.members.map((m) => m.user._id));
         }
       })
-      .catch((e) => setError(e.response?.data?.message || "Failed to load group"));
+      .catch((e) => {
+        if (active) setError(e.response?.data?.message || "Failed to load group");
+      })
+      .finally(() => {
+        if (active) setLoadingGroup(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [id]);
 
-  const toggleParticipant = (userId) => {
+  const memberById = useMemo(() => {
+    const map = new Map();
+    if (group?.members) {
+      for (const m of group.members) {
+        map.set(m.user._id, m);
+      }
+    }
+    return map;
+  }, [group]);
+
+  const toggleParticipant = useCallback((userId) => {
     setParticipants((prev) =>
       prev.includes(userId) ? prev.filter((x) => x !== userId) : [...prev, userId]
     );
-  };
+  }, []);
 
-  const selectAllParticipants = () => {
+  const selectAllParticipants = useCallback(() => {
     if (!group) return;
     setParticipants(group.members.map((m) => m.user._id));
-  };
+  }, [group]);
 
-  const deselectAllParticipants = () => {
+  const deselectAllParticipants = useCallback(() => {
     setParticipants([]);
-  };
+  }, []);
 
   // Equal split calculation helper
   const parsedTotal = Number(amount) || 0;
@@ -77,7 +105,7 @@ export default function AddExpense() {
     return participants.reduce((sum, uid) => sum + (Number(values[uid]) || 0), 0);
   }, [splitType, participants, values]);
 
-  const distributePercentagesEvenly = () => {
+  const distributePercentagesEvenly = useCallback(() => {
     if (!participants.length) return;
     const count = participants.length;
     const base = Math.floor((100 / count) * 100) / 100;
@@ -92,7 +120,7 @@ export default function AddExpense() {
       }
     });
     setValues(newVals);
-  };
+  }, [participants]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -155,7 +183,9 @@ export default function AddExpense() {
       }
 
       await api.post("/expenses", payload);
-      nav(`/groups/${id}`);
+      nav(`/groups/${id}`, {
+        state: { successMsg: `Expense "${description.trim()}" added successfully!` }
+      });
     } catch (e) {
       setError(e.response?.data?.message || "Failed to add expense");
     } finally {
@@ -163,12 +193,29 @@ export default function AddExpense() {
     }
   };
 
-  if (!group) {
+  if (loadingGroup) {
     return (
       <main className="page">
         <div className="card text-center p-8">
           <div className="spinner"></div>
           <p className="mt-4 text-muted">Loading group information...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!group) {
+    return (
+      <main className="page page-narrow">
+        <div className="card not-found-card">
+          <span className="badge-pill">UNAVAILABLE</span>
+          <h1>Could not load group</h1>
+          <p className="text-muted">{error || "This group could not be found."}</p>
+          <div className="not-found-actions">
+            <Link className="btn-primary" to="/groups">
+              ← Back to Groups
+            </Link>
+          </div>
         </div>
       </main>
     );
@@ -194,7 +241,6 @@ export default function AddExpense() {
           <input
             id="expense-desc"
             type="text"
-            placeholder="e.g. Dinner at Paradise, Groceries, Uber to Airport"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             required
@@ -209,7 +255,6 @@ export default function AddExpense() {
               type="number"
               min="0.01"
               step="0.01"
-              placeholder="0.00"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               required
@@ -350,7 +395,7 @@ export default function AddExpense() {
 
             <div className="split-inputs-stack">
               {participants.map((uid) => {
-                const member = group.members.find((m) => m.user._id === uid);
+                const member = memberById.get(uid);
                 const userPercent = Number(values[uid]) || 0;
                 const userRupees = parsedTotal
                   ? ((parsedTotal * userPercent) / 100).toFixed(2)
@@ -365,7 +410,7 @@ export default function AddExpense() {
                         min="0"
                         max="100"
                         step="0.01"
-                        placeholder="0"
+                        aria-label={`Percentage for ${member?.user.name || "member"}`}
                         value={values[uid] || ""}
                         onChange={(e) =>
                           setValues((prev) => ({ ...prev, [uid]: e.target.value }))
@@ -408,7 +453,7 @@ export default function AddExpense() {
 
             <div className="split-inputs-stack">
               {participants.map((uid) => {
-                const member = group.members.find((m) => m.user._id === uid);
+                const member = memberById.get(uid);
                 return (
                   <div className="split-input-row" key={uid}>
                     <span className="split-member-name">{member?.user.name}</span>
@@ -418,7 +463,7 @@ export default function AddExpense() {
                         type="number"
                         min="0"
                         step="0.01"
-                        placeholder="0.00"
+                        aria-label={`Exact amount for ${member?.user.name || "member"}`}
                         value={values[uid] || ""}
                         onChange={(e) =>
                           setValues((prev) => ({ ...prev, [uid]: e.target.value }))

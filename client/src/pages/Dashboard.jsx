@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
+import usePageTitle from "../utils/usePageTitle";
 
 const money = (paise) => (Math.abs(paise || 0) / 100).toFixed(2);
 
@@ -18,20 +19,58 @@ const categoryIcons = {
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const location = useLocation();
   const [summary, setSummary] = useState(null);
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [successMsg, setSuccessMsg] = useState(location.state?.successMsg || "");
+
+  usePageTitle(
+    "Dashboard",
+    "View your overall net balance, active expense groups, and category spending on PocketSplit."
+  );
 
   useEffect(() => {
+    if (location.state?.successMsg) {
+      window.history.replaceState({}, "");
+    }
+  }, [location.state]);
+
+  useEffect(() => {
+    let active = true;
     Promise.all([api.get("/summary/me"), api.get("/groups")])
       .then(([s, g]) => {
+        if (!active) return;
         setSummary(s.data);
         setGroups(g.data.groups || []);
       })
-      .catch((e) => setError(e.response?.data?.message || "Could not load dashboard data"))
-      .finally(() => setLoading(false));
+      .catch((e) => {
+        if (active) setError(e.response?.data?.message || "Could not load dashboard data");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const dismissSuccess = useCallback(() => setSuccessMsg(""), []);
+
+  const recentGroups = useMemo(() => groups.slice(0, 4), [groups]);
+
+  const sortedCategories = useMemo(() => {
+    if (!summary?.userCategoryShare) return [];
+    const totalSpend = summary.totalShare || 1;
+    return Object.entries(summary.userCategoryShare)
+      .sort(([, a], [, b]) => b - a)
+      .map(([cat, amount]) => ({
+        cat,
+        amount,
+        percent: Math.round((amount / totalSpend) * 100)
+      }));
+  }, [summary]);
 
   if (loading) {
     return (
@@ -84,6 +123,19 @@ export default function Dashboard() {
         </div>
       </section>
 
+      {successMsg && (
+        <div className="alert-box success alert-dismissible">
+          <span>{successMsg}</span>
+          <button
+            type="button"
+            className="alert-close"
+            onClick={dismissSuccess}
+            aria-label="Dismiss message"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {error && <div className="alert-box error">{error}</div>}
 
       {/* Main Stats Grid */}
@@ -154,7 +206,7 @@ export default function Dashboard() {
           </div>
 
           <div className="groups-card-list">
-            {groups.slice(0, 4).map((g) => (
+            {recentGroups.map((g) => (
               <Link className="card group-item-card" key={g._id} to={`/groups/${g._id}`}>
                 <div className="group-avatar">
                   {g.name.slice(0, 2).toUpperCase()}
@@ -190,33 +242,27 @@ export default function Dashboard() {
           </div>
 
           <div className="card category-breakdown-card">
-            {summary?.userCategoryShare && Object.keys(summary.userCategoryShare).length > 0 ? (
+            {sortedCategories.length > 0 ? (
               <div className="category-list">
-                {Object.entries(summary.userCategoryShare)
-                  .sort(([, a], [, b]) => b - a)
-                  .map(([cat, amount]) => {
-                    const totalSpend = summary.totalShare || 1;
-                    const percent = Math.round((amount / totalSpend) * 100);
-                    return (
-                      <div className="category-item" key={cat}>
-                        <div className="category-head">
-                          <span className="category-tag">
-                            <span className="cat-icon">{categoryIcons[cat] || "🏷️"}</span>
-                            <span className="cat-name">{cat.charAt(0).toUpperCase() + cat.slice(1)}</span>
-                          </span>
-                          <span className="category-amount">
-                            ₹{money(amount)} <small className="text-muted">({percent}%)</small>
-                          </span>
-                        </div>
-                        <div className="progress-bar-bg">
-                          <div 
-                            className="progress-bar-fill" 
-                            style={{ width: `${Math.min(percent, 100)}%` }}
-                          ></div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                {sortedCategories.map(({ cat, amount, percent }) => (
+                  <div className="category-item" key={cat}>
+                    <div className="category-head">
+                      <span className="category-tag">
+                        <span className="cat-icon">{categoryIcons[cat] || "🏷️"}</span>
+                        <span className="cat-name">{cat.charAt(0).toUpperCase() + cat.slice(1)}</span>
+                      </span>
+                      <span className="category-amount">
+                        ₹{money(amount)} <small className="text-muted">({percent}%)</small>
+                      </span>
+                    </div>
+                    <div className="progress-bar-bg">
+                      <div
+                        className="progress-bar-fill"
+                        style={{ width: `${Math.min(percent, 100)}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : (
               <div className="empty-state-compact">

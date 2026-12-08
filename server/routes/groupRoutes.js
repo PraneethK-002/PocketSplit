@@ -1,11 +1,12 @@
 import express from "express";
 import protect from "../middleware/authMiddleware.js";
-import {createGroup,getGroups,getGroup,addMember,removeMember} from "../controllers/groupController.js";
+import {createGroup,getGroups,getGroup,addMember,removeMember,deleteGroup} from "../controllers/groupController.js";
 const router=express.Router();
 router.use(protect);
 router.get("/",getGroups);
 router.post("/",createGroup);
 router.get("/:id",getGroup);
+router.delete("/:id",deleteGroup);
 router.post("/:id/members",addMember);
 router.delete("/:id/members/:userId",removeMember);
 export default router;

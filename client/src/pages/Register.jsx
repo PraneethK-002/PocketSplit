@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import usePageTitle from "../utils/usePageTitle";
 
 export default function Register() {
   const [name, setName] = useState("");
@@ -9,8 +10,17 @@ export default function Register() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const { register } = useAuth();
+  const { user, register } = useAuth();
   const nav = useNavigate();
+
+  usePageTitle(
+    "Create Account",
+    "Create a PocketSplit account to split group bills and minimize settlement payments."
+  );
+
+  if (user) {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   const submit = async (e) => {
     e.preventDefault();
@@ -32,7 +42,9 @@ export default function Register() {
         email: email.trim().toLowerCase(),
         password
       });
-      nav("/dashboard");
+      nav("/dashboard", {
+        state: { successMsg: "Account created successfully! Welcome to PocketSplit." }
+      });
     } catch (e) {
       setError(e.response?.data?.message || "Registration failed. Try again.");
     } finally {
@@ -46,7 +58,7 @@ export default function Register() {
         <div className="auth-brand-head">
           <div className="nav-logo-badge large">₹</div>
           <h1>Join PocketSplit</h1>
-          <p className="text-muted">Smart expense sharing for students & roommates</p>
+          <p className="text-muted">Smart expense sharing for students &amp; roommates</p>
         </div>
 
         {error && <div className="alert-box error">{error}</div>}
@@ -57,7 +69,7 @@ export default function Register() {
             <input
               id="reg-name"
               type="text"
-              placeholder="e.g. Praneeth Kota"
+              autoComplete="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -70,7 +82,7 @@ export default function Register() {
             <input
               id="reg-email"
               type="email"
-              placeholder="you@college.edu"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -82,7 +94,7 @@ export default function Register() {
             <input
               id="reg-password"
               type="password"
-              placeholder="••••••••"
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required

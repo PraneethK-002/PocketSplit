@@ -124,3 +124,28 @@ export async function removeMember(req, res) {
     res.status(500).json({ success: false, message: "Server error while removing member" });
   }
 }
+
+export async function deleteGroup(req, res) {
+  try {
+    const group = await Group.findById(req.params.id);
+    if (!group) return res.status(404).json({ success: false, message: "Group not found" });
+
+    const admin = group.members.find(
+      (m) => m.user.toString() === req.user._id.toString() && m.role === "admin"
+    );
+    if (!admin) {
+      return res.status(403).json({ success: false, message: "Only an admin can delete this group" });
+    }
+
+    await Promise.all([
+      Expense.deleteMany({ group: group._id }),
+      Settlement.deleteMany({ group: group._id })
+    ]);
+    await group.deleteOne();
+
+    res.json({ success: true, message: "Group deleted successfully" });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ success: false, message: "Failed to delete group" });
+  }
+}

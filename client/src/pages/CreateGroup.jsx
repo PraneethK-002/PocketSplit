@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import api from "../services/api";
+import usePageTitle from "../utils/usePageTitle";
 
 export default function CreateGroup() {
   const [name, setName] = useState("");
@@ -8,6 +9,11 @@ export default function CreateGroup() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const nav = useNavigate();
+
+  usePageTitle(
+    "Create Group",
+    "Create a new PocketSplit group for roommates, trips, or shared events."
+  );
 
   const submit = async (e) => {
     e.preventDefault();
@@ -24,7 +30,9 @@ export default function CreateGroup() {
         name: name.trim(),
         description: description.trim()
       });
-      nav(`/groups/${r.data.group._id}`);
+      nav(`/groups/${r.data.group._id}`, {
+        state: { successMsg: `Group "${r.data.group.name}" created successfully!` }
+      });
     } catch (e) {
       setError(e.response?.data?.message || "Failed to create group");
     } finally {
@@ -52,7 +60,6 @@ export default function CreateGroup() {
           <input
             id="group-name"
             type="text"
-            placeholder="e.g. Flat 302, Goa Trip 2026, Project Hackathon"
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
@@ -63,7 +70,6 @@ export default function CreateGroup() {
           <label htmlFor="group-desc">Description (Optional)</label>
           <textarea
             id="group-desc"
-            placeholder="What is this group for? Add a short note..."
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={3}
